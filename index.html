@@ -75,10 +75,6 @@ const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agos
 let month=new Date().getFullYear()===2027?new Date().getMonth():0, curDay=null;
 let agenda=JSON.parse(localStorage.getItem('agendaCM2027')||'{}');
 let links=JSON.parse(localStorage.getItem('agendaCMLinks')||'[]');
-const SEED=[
- {id:'seed-escala',name:'Escala do Ministério — acesso',url:'arquivos/escala-do-ministerio.pdf',size:619000,kind:'file',seed:true},
- {id:'seed-recibo',name:'Recibo Profissional — guia de acesso',url:'arquivos/recibo.pdf',size:206000,kind:'file',seed:true},
- {id:'seed-planner',name:'Planner de Pets — Carlamitertech',url:'arquivos/planner-de-pets.pdf',size:145000,kind:'file',seed:true}];
 /* IndexedDB */
 let db;function idb(){return new Promise((res,rej)=>{if(db)return res(db);const r=indexedDB.open('agenda-carlamitertech',1);
 r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('files',{keyPath:'id'})};
@@ -125,7 +121,7 @@ if(!url)return alert('Cole o link primeiro');if(!/^https?:\/\//i.test(url))url='
 links.unshift({id:'l'+Date.now(),name,url,kind:'link',date:Date.now()});await persistLinks();
 $('linkName').value=$('linkUrl').value='';renderFiles()}
 async function allItems(){const files=await fileAll();
-return [...SEED,...files.map(f=>({...f,kind:'file'})),...links]}
+return [...files.map(f=>({...f,kind:'file'})),...links]}
 async function renderFiles(){const q=($('search').value||'').toLowerCase();
 const items=(await allItems()).filter(i=>i.name.toLowerCase().includes(q));
 $('fileList').innerHTML=items.length?items.map(i=>`<div class="file"><div class="ic">${i.kind==='link'?'🔗':'📄'}</div>
@@ -135,8 +131,8 @@ $('fileList').innerHTML=items.length?items.map(i=>`<div class="file"><div class=
 <button class="small" onclick="shareItem('${i.id}')">📤 Enviar</button>
 <button class="small" onclick="whatsItem('${i.id}')">💬 WhatsApp</button>
 <button class="small" onclick="mailItem('${i.id}')">✉️ E-mail</button>
-${i.seed?'':`<button class="small" onclick="delItem('${i.id}')">🗑️ Excluir</button>`}
-</div></div></div>`).join(''):'<p class="meta">Nada aqui ainda.</p>'}
+<button class="small" onclick="delItem('${i.id}')">🗑️ Excluir</button>
+</div></div></div>`).join(''):'<p class="meta">Nenhum arquivo ainda. Toque em Adicionar arquivo ou salve um link — fica guardado no app, só sai se você excluir.</p>'}
 async function findItem(id){return (await allItems()).find(i=>i.id===id)}
 async function blobOf(i){if(i.blob)return i.blob;const r=await fetch(i.url);return await r.blob()}
 async function openItem(id){const i=await findItem(id);if(!i)return;
@@ -180,3 +176,4 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 (async()=>{const a=await kvGet('agenda');if(a&&Object.keys(a).length>=Object.keys(agenda).length)agenda=a;
 const l=await kvGet('links');if(l&&l.length>=links.length)links=l;renderCal()})();
 </script></body></html>
+
