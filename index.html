@@ -19,7 +19,7 @@ main{max-width:900px;margin:auto;padding:12px}.card{background:#07204d;border:1p
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.grow{flex:1}
 input,textarea,select{width:100%;padding:12px;border-radius:10px;border:1px solid #19c8ff;background:#03102a;color:#fff;font-size:16px;margin:6px 0}
 label{color:#bfe9ff;font-weight:600}.file{display:flex;gap:10px;align-items:center;background:#0a2f6e;border:1px solid #14508f;border-radius:14px;padding:12px;margin:10px 0}
-.file .ic{font-size:34px}.meta{color:#bfe9ff;font-size:14px}.small{padding:9px 10px;font-size:14px}
+.file .ic{font-size:34px;width:72px;height:72px;flex:0 0 72px;display:flex;align-items:center;justify-content:center;background:#03102a;border-radius:12px;overflow:hidden;cursor:pointer}.file .ic img{width:100%;height:100%;object-fit:cover;display:block}.thumbPrev{max-width:160px;max-height:160px;border-radius:12px;border:2px solid #19c8ff;margin:6px 0}.modal{position:fixed;inset:0;background:#000c;z-index:50;display:flex;align-items:center;justify-content:center;padding:14px}.modalBox{background:#07204d;border:1px solid #19c8ff;border-radius:16px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:16px}.modalBox img.big{width:100%;max-height:55vh;object-fit:contain;border-radius:12px;background:#03102a}.modalBox .icBig{font-size:80px;text-align:center;padding:24px}.meta{color:#bfe9ff;font-size:14px}.small{padding:9px 10px;font-size:14px}
 .hide{display:none}.warn{background:#3a2a00;border:1px solid #ffb400;border-radius:12px;padding:12px}
 footer{text-align:center;color:#9fd8f5;padding:20px}
 </style></head><body>
@@ -49,11 +49,18 @@ footer{text-align:center;color:#9fd8f5;padding:20px}
 <p id="storageInfo" class="meta">Calculando espaço…</p>
 <div class="warn">💡 Sendo honesta: não existe “terabytes infinito” dentro de um app assim. Seus arquivos ficam guardados <b>no seu celular</b>, até o espaço livre dele. Nada some ao sair do app — só perde se limpar os dados do navegador ou desinstalar sem backup. Por isso tem o botão de backup abaixo.</div>
 <h3>➕ Salvar arquivo (PDF e outros)</h3>
+<label>🖼️ Foto junto do arquivo (opcional)</label>
+<input type="file" id="filePhotoInput" accept="image/*">
+<img id="filePhotoPrev" class="thumbPrev hide" alt="Foto escolhida">
 <input type="file" id="fileInput" multiple>
 <h3>🔗 Salvar link</h3>
 <input id="linkName" placeholder="Nome do link (ex.: Meu catálogo)">
 <input id="linkUrl" placeholder="https://...">
+<label>🖼️ Foto junto do link (opcional)</label>
+<input type="file" id="linkPhotoInput" accept="image/*">
+<img id="linkPhotoPrev" class="thumbPrev hide" alt="Foto escolhida">
 <button class="gold" onclick="addLink()">Salvar link</button>
+<input type="file" id="photoChangeInput" accept="image/*" class="hide">
 <h3>Buscar</h3><input id="search" placeholder="Buscar arquivo ou link…" oninput="renderFiles()">
 <div id="fileList"></div>
 <h3>Backup</h3>
@@ -63,11 +70,12 @@ footer{text-align:center;color:#9fd8f5;padding:20px}
 
 <section id="sec-help" class="hide"><div class="card"><h2>ℹ️ Ajuda</h2>
 <p>📅 Na <b>Agenda</b>, toque num dia de 2027 e escreva. Fica salvo no aparelho.</p>
-<p>🗂️ Em <b>Meus Arquivos e Links</b>, salve PDFs e links. Cada item tem <b>Baixar</b> e <b>Enviar</b> (compartilhar pelo aparelho, WhatsApp ou e-mail).</p>
+<p>🗂️ Em <b>Meus Arquivos e Links</b>, salve PDFs e links, com uma <b>foto junto</b> se quiser — ela aparece como capa do item e grande ao abrir. Dá para trocar ou remover a foto depois. Cada item tem <b>Baixar</b> e <b>Enviar</b> (compartilhar pelo aparelho, WhatsApp ou e-mail).</p>
 <p>📲 Para instalar, toque em “Baixar o app na tela do celular”. No iPhone: Compartilhar → Adicionar à Tela de Início.</p>
 <p>⚠️ Guarde o backup de vez em quando: se trocar de celular ou limpar o navegador sem backup, os arquivos guardados aqui se perdem.</p>
 </div></section>
 </main>
+<div id="itemModal" class="modal hide"><div class="modalBox" id="modalBox"></div></div>
 <footer>Agenda Carlamitertech • @carlamitertech</footer>
 <script>
 const $=id=>document.getElementById(id);
@@ -76,14 +84,17 @@ let month=new Date().getFullYear()===2027?new Date().getMonth():0, curDay=null;
 let agenda=JSON.parse(localStorage.getItem('agendaCM2027')||'{}');
 let links=JSON.parse(localStorage.getItem('agendaCMLinks')||'[]');
 /* IndexedDB */
-let db;function idb(){return new Promise((res,rej)=>{if(db)return res(db);const r=indexedDB.open('agenda-carlamitertech',1);
-r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('files',{keyPath:'id'})};
+let db;function idb(){return new Promise((res,rej)=>{if(db)return res(db);const r=indexedDB.open('agenda-carlamitertech',2);
+r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv');if(!d.objectStoreNames.contains('files'))d.createObjectStore('files',{keyPath:'id'});if(!d.objectStoreNames.contains('photos'))d.createObjectStore('photos',{keyPath:'id'})};
 r.onsuccess=()=>{db=r.result;res(db)};r.onerror=()=>rej(r.error)})}
 async function kvSet(k,v){const d=await idb();return new Promise(r=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=r})}
 async function kvGet(k){const d=await idb();return new Promise(r=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}
 async function filePut(f){const d=await idb();return new Promise(r=>{const t=d.transaction('files','readwrite');t.objectStore('files').put(f);t.oncomplete=r})}
 async function fileAll(){const d=await idb();return new Promise(r=>{const q=d.transaction('files').objectStore('files').getAll();q.onsuccess=()=>r(q.result||[]);q.onerror=()=>r([])})}
 async function fileDel(id){const d=await idb();return new Promise(r=>{const t=d.transaction('files','readwrite');t.objectStore('files').delete(id);t.oncomplete=r})}
+async function photoPut(id,blob){const d=await idb();return new Promise(r=>{const t=d.transaction('photos','readwrite');t.objectStore('photos').put({id,blob,type:blob.type});t.oncomplete=r})}
+async function photoAll(){const d=await idb();return new Promise(r=>{const q=d.transaction('photos').objectStore('photos').getAll();q.onsuccess=()=>r(q.result||[]);q.onerror=()=>r([])})}
+async function photoDel(id){const d=await idb();return new Promise(r=>{const t=d.transaction('photos','readwrite');t.objectStore('photos').delete(id);t.oncomplete=r})}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
 async function persistAgenda(){localStorage.setItem('agendaCM2027',JSON.stringify(agenda));await kvSet('agenda',agenda)}
 async function persistLinks(){localStorage.setItem('agendaCMLinks',JSON.stringify(links));await kvSet('links',links)}
@@ -113,26 +124,72 @@ function fmtSize(n){if(!n)return'';if(n<1024)return n+' B';if(n<1048576)return (
 async function storageInfo(){try{const e=await navigator.storage.estimate();
 $('storageInfo').textContent='Espaço usado por este app: '+fmtSize(e.usage||0)+' de cerca de '+fmtSize(e.quota||0)+' disponíveis neste aparelho.'}
 catch(_){$('storageInfo').textContent=''}}
-$('fileInput').addEventListener('change',async e=>{for(const f of e.target.files){
-await filePut({id:'f'+Date.now()+Math.random().toString(16).slice(2),name:f.name,size:f.size,type:f.type,date:Date.now(),blob:f})}
-e.target.value='';renderFiles();storageInfo();alert('Arquivo salvo no app ✅')});
+function previewPhoto(inputId,imgId){const f=$(inputId).files[0];const img=$(imgId);
+if(f){img.src=URL.createObjectURL(f);img.classList.remove('hide')}else img.classList.add('hide')}
+$('filePhotoInput').addEventListener('change',()=>previewPhoto('filePhotoInput','filePhotoPrev'));
+$('linkPhotoInput').addEventListener('change',()=>previewPhoto('linkPhotoInput','linkPhotoPrev'));
+$('fileInput').addEventListener('change',async e=>{const photo=$('filePhotoInput').files[0];
+for(const f of e.target.files){const id='f'+Date.now()+Math.random().toString(16).slice(2);
+await filePut({id,name:f.name,size:f.size,type:f.type,date:Date.now(),blob:f});
+if(photo)await photoPut(id,photo)}
+e.target.value='';$('filePhotoInput').value='';$('filePhotoPrev').classList.add('hide');
+renderFiles();storageInfo();alert('Arquivo salvo no app ✅')});
 async function addLink(){let url=$('linkUrl').value.trim(),name=$('linkName').value.trim()||url;
 if(!url)return alert('Cole o link primeiro');if(!/^https?:\/\//i.test(url))url='https://'+url;
-links.unshift({id:'l'+Date.now(),name,url,kind:'link',date:Date.now()});await persistLinks();
-$('linkName').value=$('linkUrl').value='';renderFiles()}
-async function allItems(){const files=await fileAll();
-return [...files.map(f=>({...f,kind:'file'})),...links]}
+const id='l'+Date.now()+Math.random().toString(16).slice(2);
+links.unshift({id,name,url,kind:'link',date:Date.now()});await persistLinks();
+const photo=$('linkPhotoInput').files[0];if(photo)await photoPut(id,photo);
+$('linkName').value=$('linkUrl').value='';$('linkPhotoInput').value='';$('linkPhotoPrev').classList.add('hide');renderFiles();storageInfo()}
+async function allItems(){const files=await fileAll();const photos={};
+for(const ph of await photoAll())photos[ph.id]=ph.blob;
+return [...files.map(f=>({...f,kind:'file',photo:photos[f.id]||null})),
+...links.map(l=>({...l,photo:photos[l.id]||null}))]}
+let thumbUrls=[];
+function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;')}
 async function renderFiles(){const q=($('search').value||'').toLowerCase();
 const items=(await allItems()).filter(i=>i.name.toLowerCase().includes(q));
-$('fileList').innerHTML=items.length?items.map(i=>`<div class="file"><div class="ic">${i.kind==='link'?'🔗':'📄'}</div>
-<div class="grow"><b>${i.name.replace(/</g,'&lt;')}</b><div class="meta">${i.kind==='link'?i.url:fmtSize(i.size)}${i.date?' • '+new Date(i.date).toLocaleDateString('pt-BR'):''}</div>
+thumbUrls.forEach(u=>URL.revokeObjectURL(u));thumbUrls=[];
+$('fileList').innerHTML=items.length?items.map(i=>{let capa;
+if(i.photo){const u=URL.createObjectURL(i.photo);thumbUrls.push(u);capa=`<img src="${u}" alt="Foto de ${esc(i.name)}">`}
+else capa=i.kind==='link'?'🔗':'📄';
+return `<div class="file"><div class="ic" onclick="viewItem('${i.id}')" title="Abrir">${capa}</div>
+<div class="grow"><b>${esc(i.name)}</b><div class="meta">${i.kind==='link'?esc(i.url):fmtSize(i.size)}${i.date?' • '+new Date(i.date).toLocaleDateString('pt-BR'):''}</div>
+<div class="row">
+<button class="small" onclick="viewItem('${i.id}')">👁️ Abrir</button>
+<button class="small gold" onclick="openItem('${i.id}')">${i.kind==='link'?'Abrir link':'⬇️ Baixar / abrir'}</button>
+<button class="small" onclick="shareItem('${i.id}')">📤 Enviar</button>
+<button class="small" onclick="whatsItem('${i.id}')">💬 WhatsApp</button>
+<button class="small" onclick="mailItem('${i.id}')">✉️ E-mail</button>
+<button class="small" onclick="changePhoto('${i.id}')">${i.photo?'🖼️ Trocar foto':'🖼️ Colocar foto'}</button>
+${i.photo?`<button class="small" onclick="removePhoto('${i.id}')">🚫 Remover foto</button>`:''}
+<button class="small" onclick="delItem('${i.id}')">🗑️ Excluir</button>
+</div></div></div>`}).join(''):'<p class="meta">Nenhum arquivo ainda. Toque em Adicionar arquivo ou salve um link — fica guardado no app, só sai se você excluir.</p>'}
+let modalUrl=null,photoTarget=null;
+async function viewItem(id){const i=await findItem(id);if(!i)return;
+if(modalUrl)URL.revokeObjectURL(modalUrl);modalUrl=i.photo?URL.createObjectURL(i.photo):null;
+$('modalBox').innerHTML=`${i.photo?`<img class="big" src="${modalUrl}" alt="Foto de ${esc(i.name)}">`:`<div class="icBig">${i.kind==='link'?'🔗':'📄'}</div>`}
+<h2>${esc(i.name)}</h2><p class="meta">${i.kind==='link'?esc(i.url):fmtSize(i.size)}${i.date?' • '+new Date(i.date).toLocaleDateString('pt-BR'):''}</p>
 <div class="row">
 <button class="small gold" onclick="openItem('${i.id}')">${i.kind==='link'?'Abrir link':'⬇️ Baixar / abrir'}</button>
 <button class="small" onclick="shareItem('${i.id}')">📤 Enviar</button>
 <button class="small" onclick="whatsItem('${i.id}')">💬 WhatsApp</button>
 <button class="small" onclick="mailItem('${i.id}')">✉️ E-mail</button>
+<button class="small" onclick="changePhoto('${i.id}')">${i.photo?'🖼️ Trocar foto':'🖼️ Colocar foto'}</button>
+${i.photo?`<button class="small" onclick="removePhoto('${i.id}')">🚫 Remover foto</button>`:''}
 <button class="small" onclick="delItem('${i.id}')">🗑️ Excluir</button>
-</div></div></div>`).join(''):'<p class="meta">Nenhum arquivo ainda. Toque em Adicionar arquivo ou salve um link — fica guardado no app, só sai se você excluir.</p>'}
+<button class="small" onclick="closeModal()">Fechar</button></div>`;
+$('itemModal').classList.remove('hide')}
+function closeModal(){$('itemModal').classList.add('hide');
+if(modalUrl){URL.revokeObjectURL(modalUrl);modalUrl=null}}
+$('itemModal').addEventListener('click',e=>{if(e.target.id==='itemModal')closeModal()});
+function changePhoto(id){photoTarget=id;$('photoChangeInput').click()}
+$('photoChangeInput').addEventListener('change',async e=>{const f=e.target.files[0];
+if(f&&photoTarget){await photoPut(photoTarget,f);await renderFiles();storageInfo();
+if(!$('itemModal').classList.contains('hide'))viewItem(photoTarget)}
+e.target.value='';photoTarget=null});
+async function removePhoto(id){if(!confirm('Remover a foto deste item? O arquivo/link continua salvo.'))return;
+await photoDel(id);await renderFiles();storageInfo();
+if(!$('itemModal').classList.contains('hide'))viewItem(id)}
 async function findItem(id){return (await allItems()).find(i=>i.id===id)}
 async function blobOf(i){if(i.blob)return i.blob;const r=await fetch(i.url);return await r.blob()}
 async function openItem(id){const i=await findItem(id);if(!i)return;
@@ -152,9 +209,13 @@ if(i.kind==='link'){location.href='mailto:?subject='+encodeURIComponent(i.name)+
 const b=await blobOf(i),u=URL.createObjectURL(b),a=document.createElement('a');
 a.href=u;a.download=i.name.endsWith('.pdf')?i.name:i.name+'.pdf';a.click();
 setTimeout(()=>{location.href='mailto:?subject='+encodeURIComponent(i.name)+'&body='+encodeURIComponent('Segue em anexo: '+i.name+' (anexe o arquivo baixado)')},600)}
-async function delItem(id){if(!confirm('Excluir este item para sempre?'))return;
-await fileDel(id);links=links.filter(l=>l.id!==id);await persistLinks();renderFiles();storageInfo()}
-async function exportBackup(){const files=await fileAll(),out={agenda,links,files:[]};
+async function delItem(id){if(!confirm('Excluir este item para sempre? A foto junto dele também será apagada.'))return;
+await fileDel(id);await photoDel(id);links=links.filter(l=>l.id!==id);await persistLinks();
+closeModal();renderFiles();storageInfo()}
+async function exportBackup(){const files=await fileAll(),out={agenda,links,files:[],photos:[]};
+for(const ph of await photoAll()){const buf=await ph.blob.arrayBuffer();let bin='';const bytes=new Uint8Array(buf);
+for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
+out.photos.push({id:ph.id,type:ph.type,b64:btoa(bin)})}
 for(const f of files){const buf=await f.blob.arrayBuffer();let bin='';const bytes=new Uint8Array(buf);
 for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
 out.files.push({id:f.id,name:f.name,size:f.size,type:f.type,date:f.date,b64:btoa(bin)})}
@@ -165,9 +226,13 @@ if(!confirm('Importar backup e substituir agenda, links e arquivos atuais?'))ret
 const data=JSON.parse(await f.text());agenda=data.agenda||{};links=data.links||[];
 await persistAgenda();await persistLinks();
 for(const old of await fileAll())await fileDel(old.id);
+for(const old of await photoAll())await photoDel(old.id);
 for(const x of data.files||[]){const bin=atob(x.b64),bytes=new Uint8Array(bin.length);
 for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
 await filePut({id:x.id,name:x.name,size:x.size,type:x.type,date:x.date,blob:new Blob([bytes],{type:x.type})})}
+for(const x of data.photos||[]){const bin=atob(x.b64),bytes=new Uint8Array(bin.length);
+for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+await photoPut(x.id,new Blob([bytes],{type:x.type}))}
 renderCal();renderFiles();alert('Backup importado ✅')});
 let deferred;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e});
 $('installBtn').onclick=async()=>{if(deferred){deferred.prompt();await deferred.userChoice;deferred=null}
